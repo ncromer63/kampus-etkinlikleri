@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import authRoutes from "./routes/auth.routes.js";
 import eventRoutes from "./routes/event.routes.js";
 
 const app = express();
@@ -14,6 +15,7 @@ app.get("/health", (req, res) => {
   });
 });
 
+app.use("/auth", authRoutes);
 app.use("/events", eventRoutes);
 
 // Beklenmeyen hata middleware'i (4 parametreli)

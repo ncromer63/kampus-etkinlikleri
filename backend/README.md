@@ -1,6 +1,6 @@
-# Kampüs Etkinlikleri REST API (Sprint 9 · Tam CRUD)
+# Kampüs Etkinlikleri REST API (Sprint 10 · Kayıt, Giriş ve JWT)
 
-Sprint 9 kapsamında Node.js, Express, MongoDB ve Mongoose ile tam CRUD (PATCH, DELETE), arama/filtreleme (`?search`, `?category`), yaklaşan etkinlikler (`/upcoming`) ve "GG-AA-YYYY" tarih standardına geçirilmiş Kampüs Etkinlikleri Yönetim REST API'si.
+Sprint 10 kapsamında Node.js, Express, MongoDB/Mongoose, `bcryptjs` ve `jsonwebtoken` ile kullanıcı kaydı, JWT tabanlı kimlik doğrulama ve etkinlik sahipliği (owner) yetkilendirmesi eklenmiş Kampüs Etkinlikleri Yönetim REST API'si.
 
 ## 🚀 Başlangıç ve Kurulum
 
@@ -14,14 +14,17 @@ npm install
 ```bash
 cp .env.example .env
 ```
-`.env` dosyanıza MongoDB Atlas bağlantı adresinizi ekleyin:
+`.env` dosyanıza MongoDB Atlas bağlantı adresinizi ve rastgele bir `JWT_SECRET` ekleyin:
 ```env
 PORT=3000
 MONGODB_URI=mongodb+srv://<kullanici>:<sifre>@cluster.mongodb.net/kampus?retryWrites=true&w=majority
+JWT_SECRET=<node -e "console.log(require('crypto').randomBytes(64).toString('hex'))">
+JWT_EXPIRES_IN=1h
 ```
+> **Not:** `JWT_SECRET` tanımlı değilse sunucu başlamaz ve hata ile durur. `.env` dosyası repoya asla eklenmez.
 
 ### 3. Örnek Veri Yükleme (Seed)
-Veritabanını sıfırlayıp en az 2'si geçmiş tarihli 6 adet standart örnek etkinlik eklemek için:
+Etkinlikleri ve kullanıcıları temizleyip 1 seed kullanıcısı (parolası bcrypt hash'li) ve ona ait 6 örnek etkinlik eklemek için:
 ```bash
 npm run seed
 ```
@@ -40,47 +43,55 @@ npm run seed
 
 ## 📋 REST API Sözleşmesi
 
-| Metot | Endpoint | Amaç / Açıklama | İstek Gövdesi / Query | Başarılı | Hata | Durum |
-| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
-| **GET** | `/health` | Sağlık kontrolü ve öğrenci no (`2416501085`) | - | `200` | — | **Çalışıyor** |
-| **GET** | `/events` | Etkinlik listesi (Arama ve kategori filtreli) | Query: `?search=atölye&category=Yazılım` | `200` | — | **Çalışıyor** |
-| **GET** | `/events/upcoming` | Yaklaşan etkinlikler (Bugün ve sonrası, tarihe göre sıralı) | - | `200` | — | **Çalışıyor** |
-| **GET** | `/events/:id` | MongoDB `_id` ile tek etkinlik detayı | - | `200` | `404` | **Çalışıyor** |
-| **POST** | `/events` | Yeni etkinlik oluşturma | JSON (`title`\*, `date`\*, `location`\*, `category`\*, `capacity`, `description`) | `201` | `400` | **Çalışıyor** |
-| **PATCH** | `/events/:id` | Etkinlik güncelleme (Sadece gönderilen alanlar) | JSON (güncellenecek alanlar) | `200` | `400`, `404` | **Çalışıyor** |
-| **DELETE** | `/events/:id` | Etkinlik silme (Başarılı silmede gövde yok) | - | `204` | `404` | **Çalışıyor** |
+### Kimlik Doğrulama (`/auth`)
 
-### Önemli Standartlar:
-- **Tarih Biçimi:** API giriş ve çıkışlarında her yerde `"GG-AA-YYYY"` (örn. `"15-10-2026"`). Veritabanında gerçek Date olarak saklanır.
+| Metot | Endpoint | Yetki | Amaç / Açıklama | İstek Gövdesi | Başarılı | Hata |
+| :--- | :--- | :---: | :--- | :--- | :---: | :---: |
+| **POST** | `/auth/register` | Herkese açık | Yeni kullanıcı kaydı (parola bcrypt hash olarak saklanır) | `{ "name", "email", "password" }` | `201` | `400`, `409` |
+| **POST** | `/auth/login` | Herkese açık | Giriş ve JWT token üretimi (`{ token, user }`) | `{ "email", "password" }` | `200` | `401` |
+| **GET** | `/auth/me` | `Bearer <token>` | Token sahibinin kullanıcı bilgisini döndürür | - | `200` | `401` |
+
+### Etkinlikler (`/events`) ve Sağlık (`/health`)
+
+| Metot | Endpoint | Yetki | Amaç / Açıklama | Başarılı | Hata |
+| :--- | :--- | :---: | :--- | :---: | :---: |
+| **GET** | `/health` | Herkese açık | Sağlık kontrolü ve öğrenci no (`2416501085`) | `200` | — |
+| **GET** | `/events` | Herkese açık | Etkinlik listesi (`?search=` ve `?category=`) | `200` | — |
+| **GET** | `/events/upcoming` | Herkese açık | Yaklaşan etkinlikler (Bugün ve sonrası, tarihe göre sıralı) | `200` | — |
+| **GET** | `/events/:id` | Herkese açık | MongoDB `_id` ile tek etkinlik detayı | `200` | `404` |
+| **POST** | `/events` | `Bearer <token>` | Yeni etkinlik oluşturma (`owner` token'dan alınır) | `201` | `400`, `401` |
+| **PATCH** | `/events/:id` | `Bearer <token>` (Sahip) | Etkinlik güncelleme (Yalnızca sahibi değiştirebilir) | `200` | `400`, `401`, `403`, `404` |
+| **DELETE** | `/events/:id` | `Bearer <token>` (Sahip) | Etkinlik silme (Yalnızca sahibi silebilir, gövde yok) | `204` | `401`, `403`, `404` |
+
+### Önemli Standartlar
+- **Tarih Biçimi:** API giriş ve çıkışlarında her yerde `"GG-AA-YYYY"` (örn. `"15-10-2026"`). Veritabanında gerçek `Date` olarak saklanır.
 - **Standart Hata Formatı:** `{ "error": { "message": "..." } }`
-- **Geçersiz / Olmayan ID:** Her yerde `404 Not Found`.
-- **PATCH Korumalı Alanlar:** `_id`, `createdAt`, `updatedAt`, `__v` güncellenemez (`400 Bad Request`).
-- **DELETE Yanıtı:** Başarılı silmede `res.status(204).end()` (gövde yok). İkinci silmede `404 Not Found`.
+- **Gizlilik ve Kullanıcı Yanıtı:** `register`, `login` (`user`) ve `/auth/me` yanıtlarında yalnızca `{ "_id", "name", "email" }` döndürülür; `passwordHash`, `password`, `__v`, `createdAt` ve `updatedAt` yanıtlara sızmaz (`toJSON` transform).
+- **Sahiplik:** `POST /events` isteğinde `owner` her zaman token'daki `req.user.id` değerinden gelir; body'de gönderilen `owner` yok sayılır. `PATCH` yalnızca şemadaki düzenlenebilir alanları (`title`, `date`, `location`, `category`, `capacity`, `description`) kabul eder; `owner`, `_id`, `createdAt`, `updatedAt`, `__v`, MongoDB operatörleri (`$...`) ve noktalı alan yolları `400` ile reddedilir. Başkasının etkinliğini değiştirmeye veya silmeye çalışan kullanıcı `403` alır.
 
 ---
 
-## 🏗️ Mimari ve Klasör Yapısı
+## 🏗️ Klasör Yapısı
 
 ```
 backend/
-├── config/
-│   └── database.js              # Mongoose bağlantı modülü
-├── data/
-│   └── seed-events.js           # 6 adet örnek veri seed betiği (2'si geçmiş tarih)
-├── models/
-│   └── event.model.js           # Event Mongoose Schema (Date set/get, toJSON getters)
 ├── src/
-│   ├── config/database.js
-│   ├── controllers/event.controller.js
-│   ├── data/seed-events.js
-│   ├── models/event.model.js
-│   ├── routes/event.routes.js
-│   ├── utils/date.js            # parseDate, formatDate, todayStart
-│   ├── app.js                   # Express uygulaması ve Hata Middleware'i
-│   └── server.js                # DB bağlantısı ve HTTP dinleme
-├── requests/
-│   ├── kampus-api.json          # Postman Collection (18 istek, 45 test)
-│   └── run-results.json         # Runner test çıktı sonuçları
+│   ├── config/database.js           # Mongoose bağlantı modülü
+│   ├── controllers/
+│   │   ├── auth.controller.js       # register, login, me
+│   │   └── event.controller.js      # CRUD + sahiplik kontrolü
+│   ├── data/seed-events.js          # Seed kullanıcısı + 6 örnek etkinlik
+│   ├── middleware/auth.js           # Bearer JWT doğrulama middleware'i
+│   ├── models/
+│   │   ├── user.model.js            # User şeması (toJSON transform)
+│   │   └── event.model.js           # Event şeması (+ owner ObjectId ref)
+│   ├── routes/
+│   │   ├── auth.routes.js           # /register, /login, /me
+│   │   └── event.routes.js          # GET serbest; POST/PATCH/DELETE korumalı
+│   ├── utils/date.js                # parseDate, formatDate, todayStart
+│   ├── app.js                       # Express uygulaması (/health, /auth, /events)
+│   ├── seed.js                      # Seed giriş noktası
+│   └── server.js                    # JWT_SECRET kontrolü, DB bağlantısı ve HTTP sunucu
 ├── .env.example
 ├── package.json
 └── README.md

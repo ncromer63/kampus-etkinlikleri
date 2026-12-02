@@ -1,7 +1,7 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "Sprint 8 Campus Events REST API with MongoDB & Mongoose",
+  "description": "Sprint 10 Campus Events REST API with MongoDB, Mongoose & JWT Auth",
   "main": "src/server.js",
   "type": "module",
   "scripts": {
@@ -14,9 +14,11 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.12.2"
   }
 }
