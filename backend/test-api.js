@@ -32,10 +32,82 @@ function hasErrorFormat(obj) {
   );
 }
 
+function parseMongoTarget(rawUri) {
+  if (typeof rawUri !== "string") return null;
+  const trimmed = rawUri.trim();
+  const match = /^(mongodb(?:\+srv)?):\/\/(.+)$/i.exec(trimmed);
+  if (!match) return null;
+
+  const scheme = match[1].toLowerCase();
+  const rest = match[2];
+  const withoutQuery = rest.split("?")[0];
+  const slashIdx = withoutQuery.indexOf("/");
+  const authority =
+    slashIdx === -1 ? withoutQuery : withoutQuery.slice(0, slashIdx);
+  const rawPath = slashIdx === -1 ? "" : withoutQuery.slice(slashIdx + 1);
+
+  const atIdx = authority.lastIndexOf("@");
+  const hostPortList = (
+    atIdx === -1 ? authority : authority.slice(atIdx + 1)
+  ).trim();
+  if (!hostPortList) return null;
+
+  const hosts = hostPortList
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean)
+    .map((h) => (scheme === "mongodb" ? h.replace(/:27017$/, "") : h))
+    .sort();
+
+  if (hosts.length === 0) return null;
+
+  const dbSegment = rawPath.split("/")[0] || "";
+  let dbName;
+  try {
+    dbName = decodeURIComponent(dbSegment).trim() || "test";
+  } catch {
+    return null;
+  }
+
+  return { scheme, hosts, dbName };
+}
+
+function isSameMongoDatabase(testUri, mainUri) {
+  if (testUri.trim() === mainUri.trim()) return true;
+  const testTarget = parseMongoTarget(testUri);
+  const mainTarget = parseMongoTarget(mainUri);
+  if (!testTarget || !mainTarget) return true;
+  if (testTarget.dbName !== mainTarget.dbName) return false;
+
+  const hostOverlap = testTarget.hosts.some((h) =>
+    mainTarget.hosts.includes(h)
+  );
+  if (hostOverlap) return true;
+
+  const baseDomain = (h) => h.split(":")[0].split(".").slice(-3).join(".");
+  const testDomains = new Set(testTarget.hosts.map(baseDomain));
+  return mainTarget.hosts.some((h) => testDomains.has(baseDomain(h)));
+}
+
 async function runTests() {
-  const uri = process.env.TEST_MONGODB_URI || process.env.MONGODB_URI;
+  const uri = process.env.TEST_MONGODB_URI;
   if (!uri) {
-    console.error("❌ TEST_MONGODB_URI veya MONGODB_URI tanımlı değil!");
+    console.error(
+      "❌ TEST_MONGODB_URI tanımlı değil! Asıl veritabanını korumak için test betiği MONGODB_URI değerine geri dönmez."
+    );
+    process.exit(1);
+  }
+  if (!parseMongoTarget(uri)) {
+    console.error("❌ TEST_MONGODB_URI geçerli bir MongoDB bağlantı adresi değil!");
+    process.exit(1);
+  }
+  if (
+    process.env.MONGODB_URI &&
+    isSameMongoDatabase(uri, process.env.MONGODB_URI)
+  ) {
+    console.error(
+      "❌ TEST_MONGODB_URI ana uygulamanın MONGODB_URI veritabanı ile aynı! Test betiği hiçbir kayıt değiştirmeden durduruldu."
+    );
     process.exit(1);
   }
   if (!process.env.JWT_SECRET) {
