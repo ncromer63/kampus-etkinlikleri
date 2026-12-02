@@ -18,6 +18,11 @@ app.get("/health", (req, res) => {
 app.use("/auth", authRoutes);
 app.use("/events", eventRoutes);
 
+// Tanımsız rotalar için standart JSON 404 yanıtı
+app.use((req, res) => {
+  res.status(404).json({ error: { message: "Route not found" } });
+});
+
 // Beklenmeyen hata middleware'i (4 parametreli)
 app.use((err, req, res, next) => {
   console.error("[hata]", err.message);

@@ -212,6 +212,27 @@ async function runTests() {
       "GET /events/upcoming (tokensız) -> 200 ve geçmiş etkinlikleri eliyor"
     );
 
+    const unknownRouteRes = await fetch(`${baseUrl}/auth/olmayan-rota`);
+    const unknownRouteType = unknownRouteRes.headers.get("content-type") || "";
+    const unknownRouteData = await unknownRouteRes.json();
+    assert(
+      unknownRouteRes.status === 404 &&
+        unknownRouteType.includes("application/json") &&
+        unknownRouteData?.error?.message === "Route not found",
+      'GET /auth/olmayan-rota -> 404 JSON { error: { message: "Route not found" } }'
+    );
+
+    const missingEventId = new mongoose.Types.ObjectId().toString();
+    const missingEventRes = await fetch(`${baseUrl}/events/${missingEventId}`);
+    const missingEventType = missingEventRes.headers.get("content-type") || "";
+    const missingEventData = await missingEventRes.json();
+    assert(
+      missingEventRes.status === 404 &&
+        missingEventType.includes("application/json") &&
+        missingEventData?.error?.message === "Event not found",
+      'GET /events/<gecerli-olmayan-id> -> 404 JSON { error: { message: "Event not found" } }'
+    );
+
     // 2. Kayıt (register): 201, exact { _id, name, email }, 400 eksik/kısa, 409 duplicate
     const regMissingRes = await fetch(`${baseUrl}/auth/register`, {
       method: "POST",
