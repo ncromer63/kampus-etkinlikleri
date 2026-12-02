@@ -18,10 +18,11 @@ cp .env.example .env
 ```env
 PORT=3000
 MONGODB_URI=mongodb+srv://<kullanici>:<sifre>@cluster.mongodb.net/kampus?retryWrites=true&w=majority
+TEST_MONGODB_URI=mongodb+srv://<kullanici>:<sifre>@cluster.mongodb.net/kampus_test?retryWrites=true&w=majority
 JWT_SECRET=<node -e "console.log(require('crypto').randomBytes(64).toString('hex'))">
 JWT_EXPIRES_IN=1h
 ```
-> **Not:** `JWT_SECRET` tanımlı değilse sunucu başlamaz ve hata ile durur. `.env` dosyası repoya asla eklenmez.
+> **Not:** `JWT_SECRET` tanımlı değilse sunucu başlamaz ve hata ile durur. `npm test` yalnızca `TEST_MONGODB_URI` ile çalışır ve asıl `MONGODB_URI` veritabanına dokunmaz. `.env` dosyası repoya asla eklenmez.
 
 ### 3. Örnek Veri Yükleme (Seed)
 Etkinlikleri ve kullanıcıları temizleyip 1 seed kullanıcısı (parolası bcrypt hash'li) ve ona ait 6 örnek etkinlik eklemek için:
@@ -65,7 +66,7 @@ npm run seed
 
 ### Önemli Standartlar
 - **Tarih Biçimi:** API giriş ve çıkışlarında her yerde `"GG-AA-YYYY"` (örn. `"15-10-2026"`). Veritabanında gerçek `Date` olarak saklanır.
-- **Standart Hata Formatı:** `{ "error": { "message": "..." } }`
+- **Standart Hata Formatı ve 404:** Tüm hata yanıtları `{ "error": { "message": "..." } }` biçimindedir. Tanımsız API yolları `404` JSON (`Route not found`), olmayan etkinlik ID'leri `404` JSON (`Event not found`) döndürür.
 - **Gizlilik ve Kullanıcı Yanıtı:** `register`, `login` (`user`) ve `/auth/me` yanıtlarında yalnızca `{ "_id", "name", "email" }` döndürülür; `passwordHash`, `password`, `__v`, `createdAt` ve `updatedAt` yanıtlara sızmaz (`toJSON` transform).
 - **Sahiplik:** `POST /events` isteğinde `owner` her zaman token'daki `req.user.id` değerinden gelir; body'de gönderilen `owner` yok sayılır. `PATCH` yalnızca şemadaki düzenlenebilir alanları (`title`, `date`, `location`, `category`, `capacity`, `description`) kabul eder; `owner`, `_id`, `createdAt`, `updatedAt`, `__v`, MongoDB operatörleri (`$...`) ve noktalı alan yolları `400` ile reddedilir. Başkasının etkinliğini değiştirmeye veya silmeye çalışan kullanıcı `403` alır.
 
@@ -92,7 +93,11 @@ backend/
 │   ├── app.js                       # Express uygulaması (/health, /auth, /events)
 │   ├── seed.js                      # Seed giriş noktası
 │   └── server.js                    # JWT_SECRET kontrolü, DB bağlantısı ve HTTP sunucu
+├── requests/
+│   ├── kampus-api.json              # Sprint 9 Postman koleksiyonu
+│   └── sprint10-auth-api.json       # Sprint 10 Postman/Newman koleksiyonu (31 istek)
 ├── .env.example
 ├── package.json
+├── test-api.js
 └── README.md
 ```

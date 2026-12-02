@@ -33,12 +33,12 @@ npm run seed
 # Geliştirme modunda başlatın (watch modu aktiftir)
 npm run dev
 
-# Otomatik API test paketini çalıştırın
-npm test
+# Otomatik API test paketini ayrı bir TEST_MONGODB_URI ile çalıştırın
+TEST_MONGODB_URI=... npm test
 ```
 Sunucu adresi: `http://localhost:3000`
 
-> **Güvenlik Notu:** `JWT_SECRET` ortam değişkeni tanımlı değilse sunucu başlamaz ve hata ile durur. `.env` dosyası repoda ve git geçmişinde bulunmaz; kodda yedek secret yoktur.
+> **Güvenlik Notu:** `JWT_SECRET` ortam değişkeni tanımlı değilse sunucu başlamaz ve hata ile durur. `npm test` yalnızca `TEST_MONGODB_URI` ile çalışır ve ana `MONGODB_URI` veritabanına dokunmaz. `.env` dosyası repoda ve git geçmişinde bulunmaz; kodda yedek secret yoktur.
 
 ---
 
@@ -69,7 +69,7 @@ Sunucu adresi: `http://localhost:3000`
 - **Hata Formatı:** `{ "error": { "message": "..." } }`
 - **Gizlilik ve Kullanıcı Yanıtı:** `register`, `login` (`user`) ve `/auth/me` yanıtlarında yalnızca `{ "_id", "name", "email" }` döndürülür; `passwordHash`, `password`, `__v`, `createdAt` ve `updatedAt` yanıtlara sızmaz (`toJSON` transform).
 - **Sahiplik (`owner`):** `POST /events` isteğinde `owner` yalnızca token'dan (`req.user.id`) alınır; body'deki `owner` yok sayılır. Başkasının etkinliğini değiştirmeye veya silmeye çalışan kullanıcı `403` alır. `PATCH` yalnızca düzenlenebilir alanları (`title`, `date`, `location`, `category`, `capacity`, `description`) kabul eder; `owner`, `_id`, `createdAt`, `updatedAt`, `__v`, MongoDB operatörleri (`$...`) ve noktalı alan yolları `400` ile reddedilir.
-- **Geçersiz / Olmayan ID:** Her yerde `404 Not Found`.
+- **Geçersiz / Olmayan ID ve Tanımsız Rotalar:** Olmayan/geçersiz etkinlik ID'leri `404` JSON (`{ "error": { "message": "Event not found" } }`), tanımsız API yolları `404` JSON (`{ "error": { "message": "Route not found" } }`) döndürür.
 
 ---
 
@@ -96,7 +96,10 @@ kampus-etkinlikleri/
 │   │   │   └── event.routes.js            # GET serbest; POST/PATCH/DELETE korumalı
 │   │   ├── data/seed-events.js            # Seed kullanıcısı + 6 örnek etkinlik
 │   │   └── utils/date.js                  # parseDate, formatDate, todayStart yardımcıları
-│   ├── .env.example                       # Örnek ortam değişkenleri (PORT, MONGODB_URI, JWT_SECRET, JWT_EXPIRES_IN)
+│   ├── requests/
+│   │   ├── kampus-api.json                # Sprint 9 Postman koleksiyonu
+│   │   └── sprint10-auth-api.json         # Sprint 10 Postman/Newman koleksiyonu (31 istek)
+│   ├── .env.example                       # Örnek ortam değişkenleri (PORT, MONGODB_URI, TEST_MONGODB_URI, JWT_SECRET, JWT_EXPIRES_IN)
 │   ├── .gitignore                         # node_modules ve .env engellemesi
 │   ├── package.json
 │   ├── test-api.js                        # Sprint 9 + Sprint 10 otomatik test paketi
